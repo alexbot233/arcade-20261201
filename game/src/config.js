@@ -85,6 +85,9 @@ export const SCORE = frozen({
 
 export const CHAIN = frozen({ window: 2.5, max: 8 });
 
+/** In-run milestone banners: how long a toast stays up and how many stack on screen. */
+export const MILESTONE = frozen({ toastLife: 2.4, maxToasts: 3 });
+
 /**
  * The named combo tiers a chain can open, each paying its own multiplier on the absorb. The
  * names are the language the player hears between the payout and the number: SPARK through

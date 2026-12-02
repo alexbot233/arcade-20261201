@@ -46,6 +46,7 @@ import { bossBurst, burst, flipBurst, shockwave, splitBurst } from './particles.
 import { createHazard, hazardSlows, updateHazards } from './hazards.js';
 import { updateBoss } from './boss.js';
 import { createScorebook } from './score.js';
+import { createMilestones } from './milestones.js';
 import { dartSpeedScale, mineTarget, planWave, waveSubtitle } from './waves.js';
 
 const TAU = Math.PI * 2;
@@ -55,6 +56,7 @@ export function createWorld(random, audio = null) {
   const core = createCore();
   const score = createScorebook();
   const book = score.book;
+  const milestones = createMilestones();
 
   const state = {
     phase: PHASE.start,
@@ -79,6 +81,7 @@ export function createWorld(random, audio = null) {
     mineSequence: 0,
     lastDeath: '',
     deathLife: 0,
+    milestones,
     shake: 0,
     slowmo: 0,
     hitstop: 0,
@@ -159,6 +162,7 @@ export function createWorld(random, audio = null) {
     state.mines.push(showcaseMine);
     state.nearestMine = showcaseMine;
     score.reset();
+    milestones.reset();
     // The title keeps the real persisted best; a staged screenshot sets its own value
     // after this scene is built, so a player's history never leaks into a capture.
   }
@@ -231,6 +235,7 @@ export function createWorld(random, audio = null) {
       life: FEEDBACK.waveBannerLife,
       max: FEEDBACK.waveBannerLife,
     };
+    milestones.notify('waveStart', { wave });
     const target = mineTarget(wave);
     while (state.mines.length < target) spawnMineNow();
     for (const hazard of state.plan.hazards ?? []) state.hazards.push(createHazard(hazard, random));
@@ -291,6 +296,7 @@ export function createWorld(random, audio = null) {
     state.slowmo = FEEDBACK.slowmo;
     state.shake = state.screenshake ? FEEDBACK.shake : 0;
     state.damageFlash = FEEDBACK.damageFlash;
+    milestones.notify('hit', { reason, wave: state.wave });
     score.breakChain('CORE BREACH');
     addParticles(core.x, core.y, COLORS.danger, 32, 280, 4);
     addParticles(core.x, core.y, COLORS.white, 14, 210, 3);
@@ -357,6 +363,8 @@ export function createWorld(random, audio = null) {
     }
     const inRing = insidePulseRing();
     const result = score.addAbsorb(state.wave, inRing, enemy.x, enemy.y, polarityColor(enemy.polarity));
+    milestones.notify('absorb', { inRing, chain: result.chain, wave: state.wave });
+    milestones.notify('chain', { chain: result.chain });
     addParticles(enemy.x, enemy.y, polarityColor(enemy.polarity), inRing ? 18 : 11, 190, 3);
     if (inRing) {
       // Make the doubled payout impossible to miss: a white burst, a coloured echo, a
@@ -431,6 +439,8 @@ export function createWorld(random, audio = null) {
     mine.dead = true;
     if (mine.polarity === polarity) {
       const result = score.addMine(state.wave, mine.x, mine.y, polarityColor(mine.polarity));
+      milestones.notify('mine', { wave: state.wave, chain: result.chain });
+      milestones.notify('chain', { chain: result.chain });
       addParticles(mine.x, mine.y, COLORS.white, 34, 300, 4.5);
       addParticles(mine.x, mine.y, polarityColor(mine.polarity), 20, 210, 3.5);
       addShock(mine.x, mine.y, COLORS.white, 0.9, 4);
@@ -567,11 +577,13 @@ export function createWorld(random, audio = null) {
     state.time += dt;
     if (state.phase === PHASE.start) {
       score.tick(dt);
+      milestones.update(dt);
       animateTitle(dt);
       return;
     }
     if (state.phase === PHASE.gameover) {
       score.tick(dt);
+      milestones.update(dt);
       updateParticles(dt);
       updateBanner(dt);
       decayShake(dt);
@@ -581,6 +593,7 @@ export function createWorld(random, audio = null) {
     if (state.phase !== PHASE.playing) return;
 
     score.tick(dt);
+    milestones.update(dt);
     updateBanner(dt);
     decayShake(dt);
     if (state.hitstop > 0) {
@@ -599,6 +612,7 @@ export function createWorld(random, audio = null) {
     state.waveTime += simDt;
     advanceSpawns();
     if (state.waveTime >= state.plan.window + WAVES.gap && state.phase === PHASE.playing) {
+      milestones.notify('waveClear', { wave: state.wave });
       beginWave(state.wave + 1);
     }
 
@@ -620,6 +634,7 @@ export function createWorld(random, audio = null) {
     }
     if (state.bossClear) {
       state.bossClear = false;
+      milestones.notify('waveClear', { wave: state.wave });
       beginWave(state.wave + 1);
     }
     updateParticles(dt);
@@ -630,6 +645,7 @@ export function createWorld(random, audio = null) {
 
   function startGame() {
     score.reset();
+    milestones.reset();
     clearArena();
     resetCore(core);
     state.phase = PHASE.playing;
@@ -722,6 +738,7 @@ export function createWorld(random, audio = null) {
     state.ringWarn = 0;
     state.banner = { title: '', sub: '', life: 0, max: 1 };
     score.reset();
+    milestones.reset();
     book.score = 2480;
     book.best = 12860;
     book.combo.chain = 4;
@@ -796,6 +813,7 @@ export function createWorld(random, audio = null) {
     state.lastDeath = 'AMBER MINE AT VIOLET POLARITY';
     state.deathLife = 99;
     score.reset();
+    milestones.reset();
     book.score = 18420;
     book.best = 23110;
     book.combo.chain = 0;

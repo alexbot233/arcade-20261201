@@ -954,6 +954,9 @@ export function createRenderer(canvas) {
     const book = state.book;
     drawTopGradient();
     drawBossBar(ctx, state.boss, state);
+    if (state.milestones && typeof state.milestones.draw === 'function') {
+      state.milestones.draw(ctx, state);
+    }
 
     text('WAVE', 36, 34, 11, COLORS.muted, { align: 'left', weight: 700, spacing: 4 });
     text(String(state.wave).padStart(2, '0'), 36, 78, 40, COLORS.white, {
