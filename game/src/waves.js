@@ -10,7 +10,7 @@
 // first mine) instead of asking the player to react to a different dice roll each visit.
 // The seeded RNG still chooses spawn edges and the cosmetic spin/phase of each enemy.
 
-import { ENEMY, WAVES } from './config.js';
+import { ARENA, ARENA_CENTER, ENEMY, HAZARD, WAVES } from './config.js';
 import { bossName, formationFor, isBossWave } from './formations.js';
 import { TYPE } from './entities.js';
 
@@ -66,7 +66,7 @@ export function planWave(wave) {
   if (isBossWave(wave)) {
     // A boss wave is a single staged fight: the director opens with the boss instead of a
     // spread of smaller threats, and the spawn window shrinks to hold the arena readable.
-    return { wave, window: 7, interval: 1.6, events: [{ at: 0, type: TYPE.boss }], ringAt: null, boss: true };
+    return { wave, window: 7, interval: 1.6, events: [{ at: 0, type: TYPE.boss }], ringAt: null, boss: true, hazards: [] };
   }
   for (let index = 0; index < count; index += 1) {
     // Perfectly even slots: the rhythm is part of the wave's identity.
@@ -74,7 +74,16 @@ export function planWave(wave) {
     events.push({ at, type: pickType(wave, index) });
   }
   const ringAt = wave % WAVES.stormEvery === 0 ? window * 0.55 : null;
-  return { wave, window, interval, events, ringAt, boss: false };
+  const hazards = [];
+  if (wave >= WAVES.hazardFirstWave) {
+    // Slow fields and static discharges join the field from wave four, drifting and warning
+    // in the same language as the enemy waves that get dangerous before them.
+    hazards.push(
+      { type: 'slow', x: ARENA_CENTER.x - 220, y: ARENA_CENTER.y + 40, radius: HAZARD.slowRadius },
+      { type: 'discharge', x: ARENA_CENTER.x + 280, y: ARENA_CENTER.y - 180, radius: HAZARD.discharge.radius },
+    );
+  }
+  return { wave, window, interval, events, ringAt, boss: false, hazards };
 }
 
 /** The one-line promise a wave makes, shown under its number when it opens. */

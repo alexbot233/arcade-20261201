@@ -85,6 +85,31 @@ export const SCORE = frozen({
 
 export const CHAIN = frozen({ window: 2.5, max: 8 });
 
+/**
+ * The named combo tiers a chain can open, each paying its own multiplier on the absorb. The
+ * names are the language the player hears between the payout and the number: SPARK through
+ * SUPERNOVA is the streak's life story, read on the meter beside the core.
+ */
+export const COMBO = frozen({
+  tiers: [
+    { name: 'SPARK', chain: 2, mult: 2 },
+    { name: 'FLARE', chain: 4, mult: 3 },
+    { name: 'NOVA', chain: 6, mult: 5 },
+    { name: 'SUPERNOVA', chain: 8, mult: 8 },
+  ],
+  bonusLife: 1.4,
+  bonusSize: 20,
+});
+
+/** The drifting field hazards: slow fields that drift, and static discharges that warn. */
+export const HAZARD = frozen({
+  slowRadius: 96,
+  slowFactor: 0.35,
+  drift: 7,
+  life: 14,
+  discharge: { radius: 70, warn: 0.9, cooldown: 4.5, speed: 520 },
+});
+
 export const WAVES = frozen({
   spawnSecondsPerWave: 2.5,
   // Late waves stop stretching forever: past wave 8 the spawn window stays 20 s and the
@@ -106,6 +131,7 @@ export const WAVES = frozen({
   pulseBulletWave: 6,
   stormEvery: 5,
   bossEvery: 5,
+  hazardFirstWave: 4,
 });
 
 /**
@@ -123,6 +149,9 @@ export const BOSS = frozen({
   fireIntervalPhaseTwo: 1.5,
   bulletSpeed: 300,
   damage: 600,
+  laserWarn: 0.85,
+  laserSweep: 0.75,
+  radialCount: 10,
 });
 
 export const FEEDBACK = frozen({

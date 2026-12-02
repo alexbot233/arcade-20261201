@@ -20,6 +20,8 @@ import {
   PULSE_RING,
 } from './config.js';
 import { drawChromatic, drawVignette } from './postfx.js';
+import { drawBoss } from './boss.js';
+import { drawHazard } from './hazards.js';
 import { TYPE, polarityColor, TAU } from './entities.js';
 
 const formatNumber = (value) => Math.round(value).toLocaleString('en-US');
@@ -527,8 +529,8 @@ export function createRenderer(canvas) {
     ctx.restore();
 
     // Chain timer arc around the core.
-    if (state.book.chain > 0) {
-      const fraction = Math.max(0, Math.min(1, state.book.chainTimer / CHAIN.window));
+    if (state.book.combo.chain > 0) {
+      const fraction = Math.max(0, Math.min(1, state.book.combo.chainTimer / CHAIN.window));
       ctx.save();
       ctx.translate(core.x, core.y);
       ctx.strokeStyle = color;
@@ -665,10 +667,11 @@ export function createRenderer(canvas) {
       else if (enemy.type === TYPE.splitter) drawSplitter(state, enemy);
       else if (enemy.type === TYPE.orbiter) drawOrbiter(state, enemy);
       else if (enemy.type === TYPE.mirror) drawMirror(state, enemy);
-      else if (enemy.type === TYPE.boss) drawBoss(state, enemy);
+      else if (enemy.type === TYPE.boss) drawBoss(ctx, enemy, state);
       else drawDart(enemy);
     }
     for (const mine of state.mines) drawMine(mine);
+    for (const hazard of state.hazards) drawHazard(ctx, hazard, state);
   }
 
   function drawSplitter(state, enemy) {
@@ -751,46 +754,6 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawBoss(state, enemy) {
-    drawTrail(enemy, polarityColor(enemy.polarity), 4, 0.35);
-    const color = polarityColor(enemy.polarity);
-    ctx.save();
-    ctx.translate(enemy.x, enemy.y);
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 34;
-    ctx.globalCompositeOperation = 'lighter';
-    const halo = ctx.createRadialGradient(0, 0, 6, 0, 0, 90);
-    halo.addColorStop(0, withAlpha(color, 0.5));
-    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(0, 0, 90, 0, TAU);
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.shadowBlur = 26;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(0, 0, enemy.radius, 0, TAU);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#0a0a12';
-    ctx.beginPath();
-    ctx.arc(0, 0, enemy.radius - 8, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.shadowBlur = 12;
-    ctx.strokeStyle = COLORS.white;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 5, 0, TAU);
-    ctx.fillStyle = COLORS.white;
-    ctx.fill();
-    ctx.restore();
-  }
-
   function drawOptions(state) {
     ctx.fillStyle = 'rgba(4, 4, 10, 0.72)';
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
@@ -802,27 +765,6 @@ export function createRenderer(canvas) {
     text('TOGGLE WITH KEY M', 540, 426, 10, COLORS.muted, { align: 'center', weight: 600, spacing: 2 });
     const blink = 0.55 + 0.45 * Math.sin(state.time * 4.2);
     text('PRESS O TO CLOSE', 640, 470, 14, COLORS.amber, { weight: 800, spacing: 3, glow: 12, glowColor: COLORS.amber, alpha: blink });
-  }
-
-  function drawChainMeter(state) {
-    const book = state.book;
-    if (book.chain < 2) return;
-    const color = polarityColor(state.core.polarity);
-    const x = clamp(state.core.x, ARENA.left + 96, ARENA.right - 96);
-    const y = clamp(state.core.y + 66, ARENA.top + 40, ARENA.bottom - 24);
-    const width = CHAIN.max * 14;
-    ctx.save();
-    ctx.fillStyle = 'rgba(8, 8, 15, 0.8)';
-    roundedRect(ctx, x - width / 2, y, width, 8, 4);
-    ctx.fill();
-    ctx.strokeStyle = withAlpha(color, 0.6);
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = color;
-    for (let index = 0; index < book.chain; index += 1) {
-      ctx.fillRect(x - width / 2 + 3 + index * 14, y + 2, 8, 4);
-    }
-    ctx.restore();
   }
 
   function drawWorldText(state) {
@@ -842,44 +784,7 @@ export function createRenderer(canvas) {
         font: MONO,
       });
     }
-    if (state.book.chain > 1) {
-      const color = polarityColor(state.core.polarity);
-      const label = `×${state.book.chain} CHAIN`;
-      const size = 20;
-      // Follow the core but stay a comfortable margin inside the arena frame.
-      const x = clamp(state.core.x, ARENA.left + 86, ARENA.right - 86);
-      const y = clamp(state.core.y - 48, ARENA.top + 36, ARENA.bottom - 22);
-      ctx.save();
-      ctx.font = `800 ${size}px ${FONT}`;
-      ctx.letterSpacing = '1px';
-      const width = ctx.measureText(label).width + 26;
-      ctx.globalAlpha = 0.92;
-      ctx.fillStyle = 'rgba(8, 8, 15, 0.84)';
-      roundedRect(ctx, x - width / 2, y - 19, width, 29, 7);
-      ctx.fill();
-      ctx.strokeStyle = withAlpha(color, 0.9);
-      ctx.lineWidth = 1.3;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 12;
-      ctx.stroke();
-      ctx.restore();
-      text(label, x, y, size, COLORS.white, {
-        weight: 800,
-        spacing: 1,
-        glow: 12,
-        glowColor: color,
-      });
-      const fraction = clamp(state.book.chainTimer / CHAIN.window, 0, 1);
-      ctx.save();
-      ctx.fillStyle = 'rgba(42, 44, 68, 0.85)';
-      ctx.fillRect(x - width / 2 + 4, y + 6, width - 8, 2);
-      ctx.fillStyle = color;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 6;
-      ctx.fillRect(x - width / 2 + 4, y + 6, (width - 8) * fraction, 2);
-      ctx.restore();
-    }
-    drawChainMeter(state);
+    state.book.combo.draw(ctx, state);
     if (state.book.closeCall > 0) {
       const close = state.book.closeCall;
       const alpha = Math.min(1, close / 0.25);
@@ -1018,8 +923,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawBossBar(state) {
-    const boss = state.boss;
+  function drawBossBar(ctx, boss, state) {
     if (boss === null || boss === undefined) return;
     const color = polarityColor(boss.polarity);
     const fraction = Math.max(0, Math.min(1, boss.hp / BOSS.health));
@@ -1049,7 +953,7 @@ export function createRenderer(canvas) {
   function drawHud(state) {
     const book = state.book;
     drawTopGradient();
-    drawBossBar(state);
+    drawBossBar(ctx, state.boss, state);
 
     text('WAVE', 36, 34, 11, COLORS.muted, { align: 'left', weight: 700, spacing: 4 });
     text(String(state.wave).padStart(2, '0'), 36, 78, 40, COLORS.white, {

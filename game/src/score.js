@@ -3,7 +3,8 @@
 // absorb inside the pulse ring doubles the base first, and a mine detonation is worth
 // ten times as much again. A dart touch or 2.5 seconds without an absorb drops the chain.
 
-import { BEST_KEY, CHAIN, COLORS, PULSE_RING, SCORE } from './config.js';
+import { BEST_KEY, CHAIN, COLORS, COMBO, PULSE_RING, SCORE } from './config.js';
+import { createCombo } from './combo.js';
 
 function readBest() {
   try {
@@ -18,12 +19,11 @@ function readBest() {
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 export function createScorebook(initialBest = readBest()) {
+  const combo = createCombo();
   const book = {
     score: 0,
     best: Number.isFinite(initialBest) ? Math.max(0, Math.floor(initialBest)) : 0,
-    chain: 0,
-    chainTimer: 0,
-    peak: 0,
+    combo,
     closeCall: 0,
     closeCallText: '',
     lastGain: 0,
@@ -31,14 +31,11 @@ export function createScorebook(initialBest = readBest()) {
     newBest: false,
     popups: [],
     flash: { text: '', color: COLORS.white, life: 0, max: 1 },
-    meter: 0,
   };
 
   function reset() {
     book.score = 0;
-    book.chain = 0;
-    book.chainTimer = 0;
-    book.peak = 0;
+    combo.reset();
     book.closeCall = 0;
     book.closeCallText = '';
     book.lastGain = 0;
@@ -47,17 +44,14 @@ export function createScorebook(initialBest = readBest()) {
     book.popups.length = 0;
     book.flash.text = '';
     book.flash.life = 0;
-    book.meter = 0;
   }
 
   function multiplier() {
-    return book.chain <= 0 ? 1 : clamp(book.chain, 1, CHAIN.max);
+    return combo.multiplier();
   }
 
-  function touchChain() {
-    book.chain = Math.min(CHAIN.max, book.chain + 1);
-    book.chainTimer = CHAIN.window;
-    book.peak = Math.max(book.peak, book.chain);
+  function touchChain(x, y) {
+    return combo.touch(x, y);
   }
 
   function addPopup(x, y, text, color, life = 1.1, size = 18) {
@@ -81,18 +75,18 @@ export function createScorebook(initialBest = readBest()) {
 
     /** The combo-chain meter: how far the current chain has to run before it resets. */
     meter() {
-      return book.meter;
+      return combo.meter;
     },
 
     /** A bonus payout announced as popup text, for chain milestones and boss finishers. */
-    addBonus(x, y, text, color, life = 1.1, size = 18) {
-      addPopup(x, y, text, color, life, size);
+    addBonus(x, y, text, color, life = COMBO.bonusLife, size = COMBO.bonusSize) {
+      combo.addBonus(x, y, text, color, life, size);
     },
 
     /** Neutralize a boss attack and take its health. */
     addBoss(wave, x, y, color) {
       const before = multiplier();
-      touchChain();
+      touchChain(x, y);
       const mult = multiplier();
       const gain = Math.round(SCORE.bossBase * wave * mult);
       book.score += gain;
@@ -100,13 +94,13 @@ export function createScorebook(initialBest = readBest()) {
       book.bump = 1;
       addPopup(x, y - 26, `BOSS +${gain}`, COLORS.white, 1.6, 22);
       flash('BOSS NEUTRALIZED', color, 1.5);
-      return { gain, mult, chain: book.chain, chainUp: mult > before };
+      return { gain, mult, chain: combo.chain, chainUp: mult > before };
     },
 
     /** Absorb a seeker or wasp. `inRing` doubles the base before the chain multiplies it. */
     addAbsorb(wave, inRing, x, y, color) {
       const before = multiplier();
-      touchChain();
+      touchChain(x, y);
       const mult = multiplier();
       const base = SCORE.absorbBase * wave * (inRing ? SCORE.ringMultiplier : 1);
       const gain = Math.round(base * mult);
@@ -119,13 +113,13 @@ export function createScorebook(initialBest = readBest()) {
       }
       addPopup(x, y - 20, `+${gain}`, inRing ? COLORS.white : color, 1.0, 18 + Math.min(10, mult));
       if (mult > before && mult === CHAIN.max) flash('MAX CHAIN ×8', COLORS.white, 1.4);
-      return { gain, mult, chain: book.chain, closeCall: inRing, chainUp: mult > before };
+      return { gain, mult, chain: combo.chain, closeCall: inRing, chainUp: mult > before };
     },
 
     /** Detonate a mine at matching polarity: the big risk payout. */
     addMine(wave, x, y, color) {
       const before = multiplier();
-      touchChain();
+      touchChain(x, y);
       const mult = multiplier();
       const gain = Math.round(SCORE.mineBase * wave * mult);
       book.score += gain;
@@ -133,7 +127,7 @@ export function createScorebook(initialBest = readBest()) {
       book.bump = 1;
       addPopup(x, y - 26, `MINE +${gain}`, COLORS.white, 1.5, 22);
       flash('MINE DETONATED', color, 1.3);
-      return { gain, mult, chain: book.chain, chainUp: mult > before };
+      return { gain, mult, chain: combo.chain, chainUp: mult > before };
     },
 
     /** A pulse bullet disarmed by matching its colour. */
@@ -147,9 +141,8 @@ export function createScorebook(initialBest = readBest()) {
     },
 
     breakChain(reason = 'CHAIN BROKEN', showFlash = true) {
-      if (book.chain > 0 && showFlash) flash(reason, COLORS.muted, 1.0);
-      book.chain = 0;
-      book.chainTimer = 0;
+      if (combo.chain > 0 && showFlash) flash(reason, COLORS.muted, 1.0);
+      combo.reset();
     },
 
     /** Advance the chain clock, the flash text and the floating score numbers. */
@@ -163,15 +156,9 @@ export function createScorebook(initialBest = readBest()) {
         popup.life -= dt;
         if (popup.life <= 0) book.popups.splice(index, 1);
       }
-      if (book.chain > 0) {
-        book.chainTimer -= dt;
-        if (book.chainTimer <= 0) {
-          book.chain = 0;
-          book.chainTimer = 0;
-          flash('CHAIN LOST', COLORS.muted, 1.0);
-        }
-      }
-      book.meter = book.chain > 0 ? clamp(book.chainTimer / CHAIN.window, 0, 1) : 0;
+      const hadChain = combo.chain > 0;
+      combo.update(dt);
+      if (hadChain && combo.chain === 0) flash('CHAIN LOST', COLORS.muted, 1.0);
     },
 
     /** The best to show: a running score above the stored best is the new best already. */

@@ -65,6 +65,7 @@ function runGame() {
   let lastPhase = world.state.phase;
   let lastLives = world.state.lives;
   let lastWave = world.state.wave;
+  let lastTier = null;
 
   function handleActions(actions) {
     if (actions & ACTION_MUTE) {
@@ -106,6 +107,11 @@ function runGame() {
 
   function watchPhase() {
     const phase = world.state.phase;
+    const tier = world.state.book.combo.tier();
+    if (tier !== lastTier) {
+      lastTier = tier;
+      if (tier !== null && phase === PHASE.playing) announce(`${tier} COMBO`);
+    }
     if (phase !== lastPhase) {
       if (phase === PHASE.gameover) {
         announce(`Game over at wave ${world.state.wave}. Final score ${world.state.book.score}. Best ${world.state.book.best}. Press Enter to restart.`);

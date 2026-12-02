@@ -14,6 +14,7 @@ import {
   CORE,
   ENEMY,
   FEEDBACK,
+  HAZARD,
   LIVES,
   PHASE,
   POLARITY,
@@ -42,6 +43,8 @@ import {
   updateEnemy,
 } from './entities.js';
 import { bossBurst, burst, flipBurst, shockwave, splitBurst } from './particles.js';
+import { createHazard, hazardSlows, updateHazards } from './hazards.js';
+import { updateBoss } from './boss.js';
 import { createScorebook } from './score.js';
 import { dartSpeedScale, mineTarget, planWave, waveSubtitle } from './waves.js';
 
@@ -69,6 +72,7 @@ export function createWorld(random, audio = null) {
     enemies: [],
     mines: [],
     bullets: [],
+    hazards: [],
     particles: [],
     shocks: [],
     nearestMine: null,
@@ -100,6 +104,7 @@ export function createWorld(random, audio = null) {
     state.enemies.length = 0;
     state.mines.length = 0;
     state.bullets.length = 0;
+    state.hazards.length = 0;
     state.boss = null;
     state.particles.length = 0;
     state.shocks.length = 0;
@@ -228,6 +233,7 @@ export function createWorld(random, audio = null) {
     };
     const target = mineTarget(wave);
     while (state.mines.length < target) spawnMineNow();
+    for (const hazard of state.plan.hazards ?? []) state.hazards.push(createHazard(hazard, random));
     play('wave');
   }
 
@@ -483,21 +489,6 @@ export function createWorld(random, audio = null) {
     splitBurst(state, parent.x, parent.y, polarityColor(parent.polarity), random);
   }
 
-  function updateBoss(dt) {
-    const boss = state.boss;
-    if (boss === null || boss === undefined) return;
-    boss.age += dt;
-    boss.fireTimer -= dt;
-    if (boss.fireTimer <= 0) {
-      boss.fireTimer = boss.phase === 1 ? BOSS.fireIntervalPhaseTwo : BOSS.fireInterval;
-      const angle = Math.atan2(core.y - boss.y, core.x - boss.x);
-      const speed = ENEMY.bullet.speed;
-      const gap = ENEMY.bullet.spawnGap;
-      state.bullets.push(makeBullet(boss.x + Math.cos(angle) * gap, boss.y + Math.sin(angle) * gap, boss.polarity, core.x, core.y, state.wave, random));
-      play('bullet');
-    }
-  }
-
   function updateEnemies(dt) {
     for (let index = state.enemies.length - 1; index >= 0; index -= 1) {
       const enemy = state.enemies[index];
@@ -611,7 +602,8 @@ export function createWorld(random, audio = null) {
       beginWave(state.wave + 1);
     }
 
-    updateCore(core, move.x, move.y, simDt);
+    const slowed = hazardSlows(state, core.x, core.y);
+    updateCore(core, slowed ? { x: move.x * HAZARD.slowFactor, y: move.y * HAZARD.slowFactor } : move, simDt);
     if (core.flipBuffer > 0 && canFlip(core)) applyFlip();
     updateEnemies(simDt);
     // The final hit ends the run inside updateEnemies: let the burst finish this frame
@@ -622,7 +614,10 @@ export function createWorld(random, audio = null) {
     }
     updateMines(simDt);
     updateBullets(simDt);
-    if (state.boss !== null && state.boss !== undefined) updateBoss(simDt);
+    updateHazards(state.hazards, state, simDt, { play, onHit: (reason) => loseLife(reason) });
+    if (state.boss !== null && state.boss !== undefined) {
+      updateBoss(state.boss, state, simDt, { play, onHit: (reason) => loseLife(reason), random });
+    }
     if (state.bossClear) {
       state.bossClear = false;
       beginWave(state.wave + 1);
@@ -729,9 +724,9 @@ export function createWorld(random, audio = null) {
     score.reset();
     book.score = 2480;
     book.best = 12860;
-    book.chain = 4;
-    book.chainTimer = 1.7;
-    book.peak = 5;
+    book.combo.chain = 4;
+    book.combo.chainTimer = 1.7;
+    book.combo.peak = 5;
     book.bump = 0.25;
     book.closeCall = PULSE_RING.closeCall;
     book.closeCallText = 'CLOSE CALL ×2';
@@ -803,9 +798,9 @@ export function createWorld(random, audio = null) {
     score.reset();
     book.score = 18420;
     book.best = 23110;
-    book.chain = 0;
-    book.chainTimer = 0;
-    book.peak = 6;
+    book.combo.chain = 0;
+    book.combo.chainTimer = 0;
+    book.combo.peak = 6;
     book.bump = 0;
     book.closeCall = 0;
     book.closeCallText = '';
